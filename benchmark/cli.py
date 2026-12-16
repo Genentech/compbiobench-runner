@@ -375,7 +375,7 @@ def cmd_merge(args) -> None:
 
     # Determine separator based on output file extension
     sep = '\t' if args.output.endswith('.tsv') else ','
-    df.to_csv(args.output, index=False, sep=sep, quoting=csv.QUOTE_MINIMAL, escapechar='\\')
+    df.to_csv(args.output, index=False, sep=sep, quoting=csv.QUOTE_MINIMAL)
     print(f"Saved: {args.output}")
 
     # Print cost summary
