@@ -175,26 +175,30 @@ def call_claude(model: str, prompt: str, timeout_seconds: int) -> LLMResponse:
         raise APIError(f"Missing environment variable: {API_KEY_ENV['claude']}")
 
     response = post_json(
-        url="https://us.aigw.galileo.roche.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
+        url="https://api.anthropic.com/v1/messages",
+        headers={
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        },
         payload={
             "model": model,
+            # The Messages API requires a maximum for generated tokens.
+            "max_tokens": 8192,
             "messages": [{"role": "user", "content": prompt}],
         },
         timeout_seconds=timeout_seconds,
     )
 
-    choices = response.get("choices", [])
-    text = ""
-    if choices:
-        message = choices[0].get("message", {})
-        text = extract_text_from_openai_content(message.get("content", ""))
+    text = "".join(
+        block["text"] for block in response.get("content", [])
+        if block["type"] == "text"
+    )
 
     usage = response.get("usage", {})
     return LLMResponse(
         text=text.strip(),
-        input_tokens=int(usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0),
-        output_tokens=int(usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0),
+        input_tokens=int(usage.get("input_tokens", 0) or 0),
+        output_tokens=int(usage.get("output_tokens", 0) or 0),
         response_model=str(response.get("model", "")).strip() or None,
     )
 
@@ -205,11 +209,11 @@ def call_gemini(model: str, prompt: str, timeout_seconds: int) -> LLMResponse:
 
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{urllib.parse.quote(model)}:generateContent?key={urllib.parse.quote(api_key)}"
+        f"{urllib.parse.quote(model)}:generateContent"
     )
     response = post_json(
         url=url,
-        headers={},
+        headers={"x-goog-api-key": api_key},
         payload={
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -242,7 +246,7 @@ def call_chatgpt(model: str, prompt: str, timeout_seconds: int) -> LLMResponse:
         raise APIError(f"Missing environment variable: {API_KEY_ENV['chatgpt']}")
 
     response = post_json(
-        url="https://us.aigw.galileo.roche.com/v1/chat/completions",
+        url="https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
         payload={
             "model": model,

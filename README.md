@@ -1,6 +1,6 @@
 # CompBioBench Runner
 
-A benchmarking framework for evaluating LLM CLI agents (Claude Code, Codex) with isolated conda environments and structured output formats.
+A benchmarking framework for evaluating LLM CLI agents (Claude Code, Codex CLI, Gemini CLI) with isolated conda environments and structured output formats.
 
 ## Features
 
@@ -9,23 +9,28 @@ A benchmarking framework for evaluating LLM CLI agents (Claude Code, Codex) with
 - **Cost Tracking**: Detailed token usage and cost breakdowns per question
 - **Resumable**: Resume failed runs without re-running successful questions
 - **Parallel Execution**: Run multiple questions concurrently
-- **Multiple LLMs**: Support for Claude and Codex CLIs
+- **Multiple LLMs**: Support for Claude Code, Codex CLI, and Gemini CLI
 - **Rich Logging**: Structured trace files with headers and clear separation
 
 ## Quick Start
 
 ### Prerequisites
 
-1. **Conda** (Miniconda or Anaconda)
+Linux is the supported platform. Native Windows is unsupported.
+
+1. **Conda** (Miniconda, Miniforge, or Anaconda)
 2. **LLM CLI** installed and authenticated:
    ```bash
    # For Claude (install from https://docs.anthropic.com/en/docs/claude-code)
    # Then authenticate:
-   claude login
+   claude auth login
 
    # For Codex (install from https://github.com/openai/codex)
    # Then authenticate:
-   codex auth
+   codex login
+
+   # For Gemini CLI (https://github.com/google-gemini/gemini-cli),
+   # set GEMINI_API_KEY in your shell environment.
    ```
 
 **Note:** The LLM CLI must be installed at the system level and accessible in your PATH. The conda environments created per question provide Python isolation but use your system-installed CLI.
@@ -36,6 +41,21 @@ A benchmarking framework for evaluating LLM CLI agents (Claude Code, Codex) with
 git clone https://github.com/genentech/compbiobench-runner.git
 cd compbiobench-runner
 ```
+
+### Environment Management
+
+Create and activate the base Conda environment before running the benchmark:
+
+```bash
+conda env create -f environment.yml
+conda activate compbio-benchmark
+```
+
+The runner clones `compbio-benchmark` for each question and removes each clone
+afterward unless you pass `--keep-envs`. If the base environment is missing,
+`run_benchmark.py` attempts to create it automatically, using Mamba when
+available and Conda as a fallback. The Python interpreter that launches the
+runner needs `pandas`.
 
 ### Run Your First Benchmark
 
@@ -61,12 +81,12 @@ python run_benchmark.py run [options]
 ```
 
 **Options:**
-- `--llm {claude,codex}` - LLM to use (default: claude)
+- `--llm {claude,codex,gemini}` - LLM to use (default: claude)
 - `-m, --model MODEL` - Model name(s), comma-separated for multiple (default: provider's default)
 - `-i, --input FILE` - Input CSV file (default: benchmark.csv)
 - `-n, --parallel N` - Parallel workers (default: 5)
 - `-t, --timeout MIN` - Timeout per question in minutes (default: 120)
-- `--model-reasoning-effort EFFORT` - **(Required)** Reasoning effort level (Claude: low|medium|high|max; Codex: minimal|low|medium|high|xhigh)
+- `--model-reasoning-effort EFFORT` - Required for Claude and Codex (Claude: low|medium|high|max, Codex: none|low|medium|high|xhigh|max)
 - `--permission-mode {default,acceptEdits,dontAsk,skip}` - Permission mode (default: skip - fully automated)
 - `--keep-envs` - Keep cloned conda environments after completion (for debugging)
 - `--resume RUN_NAME` - Resume a specific run by folder name (e.g., `claude_opus-4-6_20260329_120000`)
@@ -100,7 +120,7 @@ python run_benchmark.py run --llm claude --model-reasoning-effort high --exclude
 python run_benchmark.py run-all [options]
 ```
 
-Runs benchmark with all available LLMs (Claude, Codex) and merges results.
+Runs benchmark with all available CLIs (Claude, Codex, Gemini) and merges results.
 
 **Examples:**
 
@@ -135,7 +155,20 @@ python run_benchmark.py merge
 python run_benchmark.py merge --runs-dir my_runs -o merged.csv
 ```
 
+## Non-agentic API Baselines
+
+The standalone baseline runner uses public APIs. Set `ANTHROPIC_API_KEY`
+or `OPENAI_API_KEY` for the corresponding provider.
+
+```bash
+python run_simple_benchmark.py run --llm claude -m claude-opus-4-6 -i benchmark.csv -o claude_baseline.csv
+python run_simple_benchmark.py run --llm chatgpt -m gpt-5.2 -i benchmark.csv -o gpt_baseline.csv
+```
+
 ## Input Format
+
+The complete questions and associated files are available in the
+[CompBioBench dataset on Zenodo](https://zenodo.org/records/19443186).
 
 ### Benchmark CSV Format
 
@@ -152,8 +185,8 @@ The benchmark CSV must have:
 
 ```csv
 question_id,question,file_paths,difficulty,domain
-variant-lookup-q001,"What is the genomic position of rs1801133?",/data/variants.vcf,1.0,Genomics
-gene-analysis-q002,"Analyze the expression of BRCA1 in sample1",/data/expression.tsv,2.5,Transcriptomics
+variant-lookup-q001,"What is the genomic position of rs1801133?",data/variants.vcf,1.0,Genomics
+gene-analysis-q002,"Analyze the expression of BRCA1 in sample1",data/expression.tsv,2.5,Transcriptomics
 ```
 
 ## Output Format
@@ -197,41 +230,8 @@ Each `trace.md` contains a summary table, the extracted answer, and the full LLM
 
 ## Model Pricing
 
-Token pricing is hardcoded in `run_benchmark.py` and is current as of March 2026. If model pricing has changed, update the `model_pricing` dictionaries in the provider classes (`ClaudeProvider`, `CodexProvider`).
-
-## Environment Management
-
-### Base Environment (`environment.yml`)
-
-The base conda environment is defined in `environment.yml` and includes:
-
-- **Python 3.11** with scientific computing packages (numpy, pandas, scipy)
-- **Bioinformatics tools** (biopython, pysam, pybedtools)
-- **Data analysis** (matplotlib, seaborn, scikit-learn)
-- **Node.js** (required for Codex CLI)
-
-**Setup:**
-```bash
-# Create the base environment
-conda env create -f environment.yml
-
-# Or update existing environment
-conda env update -f environment.yml
-```
-
-### Conda Isolation (Default)
-
-**How it works:**
-1. The base `compbio-benchmark` environment is cloned for each question
-2. Each question runs in its own isolated workspace directory
-3. The cloned environment is cleaned up after completion (unless `--keep-envs`)
-4. System-installed LLM CLIs are accessed via full path resolution
-
-**Debug failed questions:**
-```bash
-# Keep environments to inspect state after failures
-python run_benchmark.py run --llm claude --keep-envs
-```
+Token prices used for cost estimates are defined in the `model_pricing`
+dictionaries in [`benchmark/providers/`](benchmark/providers/).
 
 ## Development
 
