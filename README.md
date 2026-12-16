@@ -261,3 +261,4 @@ python run_benchmark.py run-all --model-reasoning-effort high -i test_benchmark.
 - [Gokcen Eraslan](https://github.com/gokceneraslan)
 - [Surag Nair](https://github.com/suragnair)
 - Claude Code
+- Codex
