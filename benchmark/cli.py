@@ -305,7 +305,8 @@ def cmd_merge(args) -> None:
             if len(meta_inputs) == 1:
                 print(f"  Hint: rerun merge with `-i {meta_inputs[0]}`")
 
-    df = pd.read_csv(args.input)
+    # Keep identifiers and base fields literal (e.g. "001" and "NA").
+    df = pd.read_csv(args.input, dtype=str, keep_default_na=False)
     print(f"Base: {args.input} ({len(df)} questions)")
 
     # Track costs and question counts per run
@@ -346,6 +347,8 @@ def cmd_merge(args) -> None:
 
             # Match by question_id, not idx (to handle CSV changes between runs)
             question_id = data['question_id']
+            if isinstance(question_id, int) and not isinstance(question_id, bool):
+                question_id = str(question_id)
             matching_rows = df[df['question_id'] == question_id]
 
             if len(matching_rows) == 0:
